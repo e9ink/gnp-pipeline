@@ -22,4 +22,6 @@
 
 ## Entry 4 — 2026-11-29
 **Asked:** Note revoked key; remove output/ from .gitignore; confirm and add answer-verification to ask.py; run full pipeline and both test questions.
-**Done:** Noted API key exposure: key written into .env.example has been revoked; new key placed by user in .env (not read, printed or logged). Removed output/ from .gitignore so outputs are committed. Added verify_answer_quotes() to ask.py — extracts quoted segments (30+ chars) from answer, checks each against all source files via verify_quote(), reports pass/fail counts. Running pipeline next.
+**Done:** Noted API key exposure: key written into .env.example has been revoked; new key placed by user in .env (not read, printed or logged). Removed output/ from .gitignore so outputs are committed. Added verify_answer_quotes() to ask.py — extracts quoted segments (30+ chars) from answer, checks each against all source files via verify_quote(), reports pass/fail counts.
+**Fixed:** .env.txt renamed to .env (Windows had saved it with extension); ThinkingBlock in content[0] caused AttributeError — fixed by finding TextBlock by type. Unicode arrow → ASCII in run.py for Windows cp1252.
+**Pipeline result:** 142 items extracted · 142 verified word-for-word · 0 failures · 21 skipped (<6 words). ask.py CEO bureaucracy: 2 cited quotes + 1 note, 1 verified. ask.py vendor question: correctly returned "Not in the interviews."
