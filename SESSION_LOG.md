@@ -13,3 +13,9 @@
 **Done:** git init; .gitignore created (excludes .env, __pycache__, output/); all 26 project files staged and committed as root commit 95ceced. Also installed anthropic 2.14.0; confirmed model claude-opus-5-5; built config.py, extract.py, verify.py (5/5 tests pass), matrix.py (synthetic test passes), run.py, ask.py, README.md, .env.example, requirements.txt, interviews_test/interview_6_test.txt.
 **Decisions:** config.py uses os.environ.get() (not KeyError) so verify/matrix can import without an API key. LLM assigns themes only; script copies text — guarantees verification passes. Speaker from file header exclusively.
 **Blocked:** Needs ANTHROPIC_API_KEY in .env to run extract/run/ask end-to-end.
+
+## Entry 3 — 2026-11-29
+**Asked:** Restructure so gnp-pipeline/ is the self-contained GitHub repo; remove confidential files from git; single canonical interviews/; make gnp-pipeline/ the git root.
+**Done:** Moved all .py files, README, requirements, CLAUDE.md, SESSION_LOG.md, .env.example, interviews_test/ into gnp-pipeline/. Deleted 5 root-level duplicate interview files. Reset .env.example to placeholder (user had real key there). Updated config.py INTERVIEWS_DIR to Path("interviews"). Updated README run command to `python run.py interviews/`. Wrote gnp-pipeline/.gitignore (.env, __pycache__, output/). Re-initialised git inside gnp-pipeline/ (clean commit b96c2ce, 18 files). .docx and .xlsx remain on disk outside the repo, untracked.
+**Decision:** Re-init over moving .git — only 2 prior setup commits, no history worth preserving; moving .git into a subdirectory would corrupt index paths. Auto-mode blocked rm -rf .git on old root; user must remove it manually (see below).
+**Errors:** Auto-mode classifier blocked deletion of old .git/ at Adaptovate_CaseStudy/ root. Needs manual cleanup.
