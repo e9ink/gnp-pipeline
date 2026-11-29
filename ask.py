@@ -7,6 +7,8 @@ Usage:
 
 Returns cited quotes when the interviews contain the answer.
 Returns exactly: Not in the interviews. — when they don't.
+After answering, re-verifies every quoted segment in the answer against the
+source files and reports any that fail.
 """
 import re
 import csv
@@ -14,6 +16,7 @@ import sys
 import anthropic
 from pathlib import Path
 from config import API_KEY, QA_MODEL, OUTPUT_DIR
+from verify import verify_quote
 
 
 def load_verified_quotes():
@@ -42,6 +45,35 @@ def keyword_match(question, items, top_n=15):
     return [item for _, item in scored[:top_n]]
 
 
+def verify_answer_quotes(answer, source_files):
+    """
+    Extract every quoted segment (8+ words) from the answer text and verify
+    each one against all source files. Returns a list of result dicts.
+    """
+    # Match text inside double-quote pairs (straight or curly)
+    segments = re.findall(r'["“]([^"”]{30,})["”]', answer)
+    if not segments:
+        return []
+
+    results = []
+    for seg in segments:
+        passed_file = None
+        passed_line = None
+        for filepath in source_files:
+            ok, line_num, _ = verify_quote(seg, filepath)
+            if ok:
+                passed_file = filepath
+                passed_line = line_num
+                break
+        results.append({
+            "segment": seg,
+            "passed": passed_file is not None,
+            "file": passed_file,
+            "line": passed_line,
+        })
+    return results
+
+
 def ask(question):
     items = load_verified_quotes()
     candidates = keyword_match(question, items)
@@ -49,6 +81,9 @@ def ask(question):
     if not candidates:
         print("Not in the interviews.")
         return "Not in the interviews."
+
+    # Collect all unique source files for answer re-verification
+    source_files = sorted({item["file"] for item in items})
 
     evidence = ""
     for i, item in enumerate(candidates, 1):
@@ -77,6 +112,19 @@ def ask(question):
 
     answer = response.content[0].text.strip()
     print(answer)
+
+    # Re-verify every quoted segment in the answer against source files
+    checks = verify_answer_quotes(answer, source_files)
+    if checks:
+        passed = [c for c in checks if c["passed"]]
+        failed = [c for c in checks if not c["passed"]]
+        print(f"\n--- Answer verification: {len(checks)} segment(s) found · "
+              f"{len(passed)} verified · {len(failed)} not in source ---")
+        for f in failed:
+            print(f"  FAIL: '{f['segment'][:70]}…'")
+    else:
+        print("\n--- Answer verification: no quoted segments to check ---")
+
     return answer
 
 

@@ -19,3 +19,7 @@
 **Done:** Moved all .py files, README, requirements, CLAUDE.md, SESSION_LOG.md, .env.example, interviews_test/ into gnp-pipeline/. Deleted 5 root-level duplicate interview files. Reset .env.example to placeholder (user had real key there). Updated config.py INTERVIEWS_DIR to Path("interviews"). Updated README run command to `python run.py interviews/`. Wrote gnp-pipeline/.gitignore (.env, __pycache__, output/). Re-initialised git inside gnp-pipeline/ (clean commit b96c2ce, 18 files). .docx and .xlsx remain on disk outside the repo, untracked.
 **Decision:** Re-init over moving .git — only 2 prior setup commits, no history worth preserving; moving .git into a subdirectory would corrupt index paths. Auto-mode blocked rm -rf .git on old root; user must remove it manually (see below).
 **Errors:** Auto-mode classifier blocked deletion of old .git/ at Adaptovate_CaseStudy/ root. Needs manual cleanup.
+
+## Entry 4 — 2026-11-29
+**Asked:** Note revoked key; remove output/ from .gitignore; confirm and add answer-verification to ask.py; run full pipeline and both test questions.
+**Done:** Noted API key exposure: key written into .env.example has been revoked; new key placed by user in .env (not read, printed or logged). Removed output/ from .gitignore so outputs are committed. Added verify_answer_quotes() to ask.py — extracts quoted segments (30+ chars) from answer, checks each against all source files via verify_quote(), reports pass/fail counts. Running pipeline next.
