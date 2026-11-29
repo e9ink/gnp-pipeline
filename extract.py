@@ -83,7 +83,8 @@ def extract_from_file(filepath):
         messages=[{"role": "user", "content": prompt}],
     )
 
-    raw = response.content[0].text.strip()
+    # content[0] may be a ThinkingBlock (adaptive thinking); find the TextBlock
+    raw = next(block.text for block in response.content if block.type == "text").strip()
     # Strip markdown code fences if the model wrapped the JSON
     raw = re.sub(r'^```(?:json)?\s*\n?', '', raw)
     raw = re.sub(r'\n?```\s*$', '', raw)

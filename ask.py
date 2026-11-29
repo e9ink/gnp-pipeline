@@ -110,7 +110,8 @@ def ask(question):
         messages=[{"role": "user", "content": prompt}],
     )
 
-    answer = response.content[0].text.strip()
+    # content[0] may be a ThinkingBlock; find the TextBlock
+    answer = next(block.text for block in response.content if block.type == "text").strip()
     print(answer)
 
     # Re-verify every quoted segment in the answer against source files
