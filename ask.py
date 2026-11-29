@@ -7,8 +7,8 @@ Usage:
 
 Returns cited quotes when the interviews contain the answer.
 Returns exactly: Not in the interviews. — when they don't.
-After answering, re-verifies every quoted segment in the answer against the
-source files and reports any that fail.
+After answering, checks every candidate whose text appeared in the answer
+against the specific source file it was attributed to.
 """
 import re
 import csv
@@ -16,7 +16,7 @@ import sys
 import anthropic
 from pathlib import Path
 from config import API_KEY, QA_MODEL, OUTPUT_DIR
-from verify import verify_quote
+from verify import verify_quote, normalise
 
 
 def load_verified_quotes():
@@ -45,33 +45,28 @@ def keyword_match(question, items, top_n=15):
     return [item for _, item in scored[:top_n]]
 
 
-def verify_answer_quotes(answer, source_files):
+def verify_cited_items(answer, candidates):
     """
-    Extract every quoted segment (8+ words) from the answer text and verify
-    each one against all source files. Returns a list of result dicts.
+    For each candidate passed to the LLM, check whether its text (normalised)
+    appears in the answer. If it does, verify it against the specific source
+    file recorded for that item — not against all files.
+    Returns one result dict per candidate cited in the answer.
     """
-    # Match text inside double-quote pairs (straight or curly)
-    segments = re.findall(r'["“]([^"”]{30,})["”]', answer)
-    if not segments:
-        return []
-
-    results = []
-    for seg in segments:
-        passed_file = None
-        passed_line = None
-        for filepath in source_files:
-            ok, line_num, _ = verify_quote(seg, filepath)
-            if ok:
-                passed_file = filepath
-                passed_line = line_num
-                break
-        results.append({
-            "segment": seg,
-            "passed": passed_file is not None,
-            "file": passed_file,
-            "line": passed_line,
+    norm_answer = normalise(answer)
+    checks = []
+    for item in candidates:
+        norm_q = normalise(item["quote"])
+        if norm_q not in norm_answer:
+            continue  # this candidate was not cited
+        ok, line_num, error = verify_quote(item["quote"], item["file"])
+        checks.append({
+            "quote": item["quote"],
+            "speaker": item["speaker"],
+            "file": item["file"],
+            "passed": ok,
+            "error": error,
         })
-    return results
+    return checks
 
 
 def ask(question):
@@ -81,9 +76,6 @@ def ask(question):
     if not candidates:
         print("Not in the interviews.")
         return "Not in the interviews."
-
-    # Collect all unique source files for answer re-verification
-    source_files = sorted({item["file"] for item in items})
 
     evidence = ""
     for i, item in enumerate(candidates, 1):
@@ -114,17 +106,23 @@ def ask(question):
     answer = next(block.text for block in response.content if block.type == "text").strip()
     print(answer)
 
-    # Re-verify every quoted segment in the answer against source files
-    checks = verify_answer_quotes(answer, source_files)
+    # Re-verify every candidate that appeared in the answer, against its own file
+    checks = verify_cited_items(answer, candidates)
     if checks:
-        passed = [c for c in checks if c["passed"]]
-        failed = [c for c in checks if not c["passed"]]
-        print(f"\n--- Answer verification: {len(checks)} segment(s) found · "
-              f"{len(passed)} verified · {len(failed)} not in source ---")
-        for f in failed:
-            print(f"  FAIL: '{f['segment'][:70]}…'")
+        passed_n = sum(1 for c in checks if c["passed"])
+        failed_n = len(checks) - passed_n
+        print(f"\n--- Answer verification: {len(checks)} item(s) cited · "
+              f"{passed_n} verified · {failed_n} failed ---")
+        for c in checks:
+            fname = Path(c["file"]).name
+            status = "PASS" if c["passed"] else "FAIL"
+            snippet = c["quote"][:60] + ("..." if len(c["quote"]) > 60 else "")
+            print(f"  {status}  [{c['speaker']}]  {fname}")
+            print(f"        '{snippet}'")
+            if not c["passed"]:
+                print(f"        ERROR: {c['error']}")
     else:
-        print("\n--- Answer verification: no quoted segments to check ---")
+        print("\n--- Answer verification: no candidates cited in answer ---")
 
     return answer
 
