@@ -2,10 +2,10 @@
 run.py — one command runs the full pipeline.
 
 Usage:
-    python run.py gnp-pipeline/interviews/
+    python run.py interviews/
     python run.py <any folder of .txt interview files>
 
-Steps: extract → verify → matrix → verification report.
+Steps: extract -> verify -> matrix -> verification report.
 """
 import sys
 from pathlib import Path
@@ -29,16 +29,18 @@ def run(interviews_dir):
     print(f"Found {len(txt_files)} file(s) in '{path}'\n")
 
     all_items = []
-    total_skipped = 0
+    all_skipped = []  # list of (filename, {text, line})
 
     for filepath in txt_files:
         print(f"Extracting: {filepath.name} ...", flush=True)
-        items, skipped, speaker = extract_from_file(filepath)
-        print(f"  -> {speaker}: {len(items)} item(s), {skipped} skipped (<{MIN_WORDS} words)")
+        items, skipped_items, speaker = extract_from_file(filepath)
+        print(f"  -> {speaker}: {len(items)} item(s), {len(skipped_items)} skipped (<{MIN_WORDS} words)")
         all_items.extend(items)
-        total_skipped += skipped
+        all_skipped.extend((filepath.name, s) for s in skipped_items)
 
-    print(f"\nTotal extracted: {len(all_items)}, total skipped for length: {total_skipped}")
+    total_extracted = len(all_items)
+    total_skipped = len(all_skipped)
+    print(f"\nTotal extracted: {total_extracted}, total skipped: {total_skipped}")
 
     print("Verifying ...", flush=True)
     verified, failures = verify_all(all_items)
@@ -49,15 +51,21 @@ def run(interviews_dir):
     # Verification report
     report_lines = [
         "# Verification Report",
-        f"\n{len(all_items)} items extracted · "
+        f"\n{total_extracted} items extracted · "
         f"{len(verified)} verified word-for-word · "
         f"{len(failures)} failures",
         f"{total_skipped} items skipped (fewer than {MIN_WORDS} words)",
     ]
+
     if failures:
         report_lines.append("\n## Failures")
         for f in failures:
             report_lines.append(f"- [{f['speaker']}] {f['file']}: {f['error']}")
+
+    if all_skipped:
+        report_lines.append(f"\n## Skipped (1-{MIN_WORDS - 1} words)")
+        for fname, s in all_skipped:
+            report_lines.append(f"- [{fname}, line {s['line']}] '{s['text']}'")
 
     report = "\n".join(report_lines)
     OUTPUT_DIR.mkdir(exist_ok=True)
@@ -67,6 +75,13 @@ def run(interviews_dir):
     print(report)
     print("=" * 60)
     print(f"\nOutputs written to '{OUTPUT_DIR}/'")
+
+    # Print theme summary
+    from collections import Counter
+    theme_counts = Counter(item["theme"] for item in verified)
+    print("\nTheme counts (by items in matrix):")
+    for theme, count in theme_counts.most_common():
+        print(f"  {count:3d}  {theme}")
 
 
 if __name__ == "__main__":

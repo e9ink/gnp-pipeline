@@ -3,12 +3,16 @@ ask.py — answer a question using only verified quotes.
 
 Usage:
     python ask.py "What did the CEO say about the bureaucracy?"
-    python ask.py "What did the incumbent change vendor conclude about structure?"
 
 Returns cited quotes when the interviews contain the answer.
 Returns exactly: Not in the interviews. — when they don't.
-After answering, checks every candidate whose text appeared in the answer
-against the specific source file it was attributed to.
+
+Verification (dual):
+  1. Per-candidate: for each candidate whose text appears in the answer,
+     verify it against the specific source file it was attributed to.
+  2. Quoted-string: extract every "..." segment from the answer,
+     attribute it to a candidate and verify against that file.
+     Segments not found in any source = FAIL.
 """
 import re
 import csv
@@ -47,9 +51,8 @@ def keyword_match(question, items, top_n=15):
 
 def verify_cited_items(answer, candidates):
     """
-    For each candidate passed to the LLM, check whether its text (normalised)
-    appears in the answer. If it does, verify it against the specific source
-    file recorded for that item — not against all files.
+    For each candidate, check whether its text (normalised) appears in the answer.
+    If cited, verify against the specific source file recorded for that item.
     Returns one result dict per candidate cited in the answer.
     """
     norm_answer = normalise(answer)
@@ -57,7 +60,7 @@ def verify_cited_items(answer, candidates):
     for item in candidates:
         norm_q = normalise(item["quote"])
         if norm_q not in norm_answer:
-            continue  # this candidate was not cited
+            continue
         ok, line_num, error = verify_quote(item["quote"], item["file"])
         checks.append({
             "quote": item["quote"],
@@ -69,6 +72,79 @@ def verify_cited_items(answer, candidates):
     return checks
 
 
+def verify_quoted_strings(answer, candidates, all_source_files):
+    """
+    Extract every quoted segment from the answer (5+ chars).
+    Attribute each to a candidate file by substring match; fall back to
+    checking all source files. Unmatched = FAIL.
+    Returns one result dict per quoted segment found.
+    """
+    segments = re.findall(r'["“]([^"”]{5,})["”]', answer)
+    if not segments:
+        return []
+
+    results = []
+    for seg in segments:
+        norm_seg = normalise(seg)
+        # Try to attribute to a candidate
+        attributed_file = None
+        attributed_speaker = None
+        for item in candidates:
+            norm_q = normalise(item["quote"])
+            if norm_seg in norm_q or norm_q in norm_seg:
+                attributed_file = item["file"]
+                attributed_speaker = item["speaker"]
+                break
+
+        if attributed_file:
+            ok, _, error = verify_quote(seg, attributed_file)
+            results.append({
+                "segment": seg,
+                "file": attributed_file,
+                "speaker": attributed_speaker,
+                "passed": ok,
+                "error": error,
+                "source": "candidate-attributed",
+            })
+        else:
+            # Not matched to any candidate — try all source files
+            found_file = None
+            for filepath in sorted(all_source_files):
+                ok, _, _ = verify_quote(seg, filepath)
+                if ok:
+                    found_file = filepath
+                    break
+            if found_file:
+                results.append({
+                    "segment": seg,
+                    "file": found_file,
+                    "speaker": None,
+                    "passed": True,
+                    "source": "unattributed-found",
+                })
+            else:
+                results.append({
+                    "segment": seg,
+                    "file": None,
+                    "speaker": None,
+                    "passed": False,
+                    "error": "Not found in any source file",
+                    "source": "not-in-source",
+                })
+    return results
+
+
+def print_check_row(label, quote_or_seg, file_path, speaker, passed, error=None):
+    status = "PASS" if passed else "FAIL"
+    fname = Path(file_path).name if file_path else "???"
+    who = f"[{speaker}]  " if speaker else ""
+    snippet = quote_or_seg[:65] + ("..." if len(quote_or_seg) > 65 else "")
+    print(f"  {status}  {who}{fname}")
+    print(f"        '{snippet}'")
+    if not passed and error:
+        print(f"        ERROR: {error}")
+
+
 def ask(question):
     items = load_verified_quotes()
     candidates = keyword_match(question, items)
@@ -76,6 +152,8 @@ def ask(question):
     if not candidates:
         print("Not in the interviews.")
         return "Not in the interviews."
+
+    all_source_files = sorted({item["file"] for item in items})
 
     evidence = ""
     for i, item in enumerate(candidates, 1):
@@ -102,27 +180,34 @@ def ask(question):
         messages=[{"role": "user", "content": prompt}],
     )
 
-    # content[0] may be a ThinkingBlock; find the TextBlock
     answer = next(block.text for block in response.content if block.type == "text").strip()
     print(answer)
 
-    # Re-verify every candidate that appeared in the answer, against its own file
-    checks = verify_cited_items(answer, candidates)
-    if checks:
-        passed_n = sum(1 for c in checks if c["passed"])
-        failed_n = len(checks) - passed_n
-        print(f"\n--- Answer verification: {len(checks)} item(s) cited · "
-              f"{passed_n} verified · {failed_n} failed ---")
-        for c in checks:
-            fname = Path(c["file"]).name
-            status = "PASS" if c["passed"] else "FAIL"
-            snippet = c["quote"][:60] + ("..." if len(c["quote"]) > 60 else "")
-            print(f"  {status}  [{c['speaker']}]  {fname}")
-            print(f"        '{snippet}'")
-            if not c["passed"]:
-                print(f"        ERROR: {c['error']}")
+    # --- Verification 1: per-candidate ---
+    candidate_checks = verify_cited_items(answer, candidates)
+    if candidate_checks:
+        p1 = sum(1 for c in candidate_checks if c["passed"])
+        f1 = len(candidate_checks) - p1
+        print(f"\n--- Per-candidate verification: {len(candidate_checks)} cited · "
+              f"{p1} verified · {f1} failed ---")
+        for c in candidate_checks:
+            print_check_row("", c["quote"], c["file"], c["speaker"],
+                            c["passed"], c.get("error"))
     else:
-        print("\n--- Answer verification: no candidates cited in answer ---")
+        print("\n--- Per-candidate verification: no candidates cited verbatim ---")
+
+    # --- Verification 2: quoted strings in the answer ---
+    qs_checks = verify_quoted_strings(answer, candidates, all_source_files)
+    if qs_checks:
+        p2 = sum(1 for c in qs_checks if c["passed"])
+        f2 = len(qs_checks) - p2
+        print(f"\n--- Quoted-string verification: {len(qs_checks)} segment(s) · "
+              f"{p2} verified · {f2} failed ---")
+        for c in qs_checks:
+            print_check_row("", c["segment"], c["file"] or "???",
+                            c.get("speaker"), c["passed"], c.get("error"))
+    else:
+        print("\n--- Quoted-string verification: no quoted segments in answer ---")
 
     return answer
 

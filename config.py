@@ -19,8 +19,8 @@ if not API_KEY:
 INTERVIEWS_DIR = Path("interviews")
 OUTPUT_DIR = Path("output")
 
-# Minimum words for an item to be extracted (prevents short fragments inflating counts)
-MIN_WORDS = 6
+# Skip bullets with 1-2 words only (labels/tags). Everything else is extracted.
+MIN_WORDS = 3
 
 THEMES = [
     "Slow, top-heavy decision-making and approvals",
@@ -29,6 +29,8 @@ THEMES = [
     "Skills and capability gaps",
     "Readiness and resistance to change",
     "Strengths to preserve",
+    "What already works",
+    "Change vendor",
     "Grantee experience and expectations",
     "Other",
 ]
