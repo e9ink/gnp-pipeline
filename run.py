@@ -34,7 +34,7 @@ def run(interviews_dir):
     for filepath in txt_files:
         print(f"Extracting: {filepath.name} ...", flush=True)
         items, skipped, speaker = extract_from_file(filepath)
-        print(f"  → {speaker}: {len(items)} item(s), {skipped} skipped (<{MIN_WORDS} words)")
+        print(f"  -> {speaker}: {len(items)} item(s), {skipped} skipped (<{MIN_WORDS} words)")
         all_items.extend(items)
         total_skipped += skipped
 
