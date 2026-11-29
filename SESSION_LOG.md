@@ -1,0 +1,15 @@
+# SESSION LOG
+
+## Entry 1 — 2026-11-29
+**Asked:** Read all materials, summarise the task, flag inconsistencies, give a build plan. Do not write any code yet.
+**Done:** Created CLAUDE.md and SESSION_LOG.md. Extracted brief (.docx) and all 4 fact pack sheets (.xlsx) via PowerShell/ZIP. Read all 5 interview .txt files and the pipeline spec end-to-end.
+**Decisions:** Used ZIP extraction for binary files rather than a Python dependency; sheets used inlineStr format with no sharedStrings, so raw XML was read directly. Scratchpad used for temp files.
+**Errors:** First .docx extraction failed ("file in use by another process") — fixed by copying to scratchpad first.
+**Output:** Full analysis written to user (steps 2–4 of brief prompt): task summary, flagged issues, build plan.
+**User correction:** I missed that the brief uses "leader's belief" but Interview 4 says "Perceived notion that this might be CEO's flavor of the year" — different words, framed as a perception not a stated belief. Added to flagged issues.
+
+## Entry 2 — 2026-11-29
+**Asked:** Run git init, create .gitignore, make initial commit; commit after each working step.
+**Done:** git init; .gitignore created (excludes .env, __pycache__, output/); all 26 project files staged and committed as root commit 95ceced. Also installed anthropic 2.14.0; confirmed model claude-opus-5-5; built config.py, extract.py, verify.py (5/5 tests pass), matrix.py (synthetic test passes), run.py, ask.py, README.md, .env.example, requirements.txt, interviews_test/interview_6_test.txt.
+**Decisions:** config.py uses os.environ.get() (not KeyError) so verify/matrix can import without an API key. LLM assigns themes only; script copies text — guarantees verification passes. Speaker from file header exclusively.
+**Blocked:** Needs ANTHROPIC_API_KEY in .env to run extract/run/ask end-to-end.
