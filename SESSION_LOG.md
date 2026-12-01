@@ -25,3 +25,7 @@
 **Done:** Noted API key exposure: key written into .env.example has been revoked; new key placed by user in .env (not read, printed or logged). Removed output/ from .gitignore so outputs are committed. Added verify_answer_quotes() to ask.py — extracts quoted segments (30+ chars) from answer, checks each against all source files via verify_quote(), reports pass/fail counts.
 **Fixed:** .env.txt renamed to .env (Windows had saved it with extension); ThinkingBlock in content[0] caused AttributeError — fixed by finding TextBlock by type. Unicode arrow → ASCII in run.py for Windows cp1252.
 **Pipeline result:** 142 items extracted · 142 verified word-for-word · 0 failures · 21 skipped (<6 words). ask.py CEO bureaucracy: 2 cited quotes + 1 note, 1 verified. ask.py vendor question: correctly returned "Not in the interviews."
+
+## Entry 5 — 2026-12-01
+**Asked:** (1) Map unknown themes to "Other" with WARNING; (2) retry JSON parse once then fail with clear error naming the file. Rerun pipeline. No other changes.
+**Done:** extract.py: `_call_model()` helper extracted for retry; `json.loads` wrapped in try/except — on first failure prints WARNING and retries; on second failure raises ValueError naming the file and showing the first 200 chars of the bad response. After `assignments` parsed, each theme checked against `set(THEMES)`; unknown themes mapped to "Other" with WARNING. Rerun: 161/161 verified, 0 failures, no WARNINGs (all themes valid this run).

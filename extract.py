@@ -144,18 +144,42 @@ def extract_from_file(filepath):
     )
 
     client = anthropic.Anthropic(api_key=API_KEY)
-    response = client.messages.create(
-        model=EXTRACT_MODEL,
-        max_tokens=4096,
-        messages=[{"role": "user", "content": prompt}],
-    )
 
-    raw = next(block.text for block in response.content if block.type == "text").strip()
-    raw = re.sub(r'^```(?:json)?\s*\n?', '', raw)
-    raw = re.sub(r'\n?```\s*$', '', raw)
+    def _call_model():
+        resp = client.messages.create(
+            model=EXTRACT_MODEL,
+            max_tokens=4096,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        text = next(block.text for block in resp.content if block.type == "text").strip()
+        text = re.sub(r'^```(?:json)?\s*\n?', '', text)
+        text = re.sub(r'\n?```\s*$', '', text)
+        return text
 
-    assignments = json.loads(raw)
-    theme_map = {a["idx"]: a["theme"] for a in assignments}
+    raw = _call_model()
+    try:
+        assignments = json.loads(raw)
+    except json.JSONDecodeError as first_err:
+        fname = Path(filepath).name
+        print(f"WARNING: JSON parse failed for '{fname}' — retrying once", flush=True)
+        raw = _call_model()
+        try:
+            assignments = json.loads(raw)
+        except json.JSONDecodeError as second_err:
+            raise ValueError(
+                f"JSON parse failed twice for '{fname}': {second_err}\nResponse was: {raw[:200]}"
+            ) from second_err
+
+    valid_themes = set(THEMES)
+    theme_map = {}
+    for a in assignments:
+        t = a["theme"]
+        if t not in valid_themes:
+            fname = Path(filepath).name
+            print(f"WARNING: unknown theme '{t}' returned for '{fname}' — mapping to 'Other'",
+                  flush=True)
+            t = "Other"
+        theme_map[a["idx"]] = t
 
     result = []
     for c in candidates:
