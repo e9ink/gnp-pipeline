@@ -38,8 +38,15 @@ If a quote fails verification, it is reported and dropped from the matrix — ne
 ## Assumptions
 
 - Speaker comes from the file header line (`... | Speaker Name`), never from the model.
-- Items with fewer than 6 words are skipped and counted in the report.
+- Items with fewer than 2 words are skipped (single-word labels); counts and text are listed in the report.
 - UPPERCASE section headings are never extracted (the script only processes `- ` bullet lines).
 - `direct_quote`: bullet starts with a double-quote character in the source.
+- `note_with_quote`: interview note containing an embedded quoted phrase (phrase recorded in `embedded_quote` field).
 - `interview_note`: all other bullets.
 - `python run.py <folder>` works on any folder of `.txt` files in the same format.
+- **Theme counts can vary slightly between runs** because classification is model-driven. The quotes themselves are verbatim from the source files and are verified deterministically — only the theme assignment is non-deterministic.
+
+## Fallbacks (both print WARNING)
+
+- **No `|` in file header** → speaker defaults to formatted filename.
+- **No `- ` bullets in file** → pipeline falls back to every non-empty, non-heading line; leading `•` and similar characters are stripped.

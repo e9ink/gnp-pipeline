@@ -9,6 +9,11 @@ Types:
   direct_quote    — bullet starts with an opening double-quote
   note_with_quote — interview note containing an embedded quoted phrase
   interview_note  — all other bullets
+
+Fallbacks (both print a WARNING):
+  - No '|' in header -> speaker = formatted filename
+  - No '- ' bullets found -> fall back to every non-empty, non-heading line
+    (strips leading bullet chars: • · ▪ ▸ *)
 """
 import json
 import re
@@ -17,18 +22,28 @@ from pathlib import Path
 from config import API_KEY, EXTRACT_MODEL, THEMES, MIN_WORDS
 
 
-def parse_speaker(header_line):
-    """Extract speaker from 'GNP FOUNDATION — INTERVIEW NOTES (N of 5) | Speaker Name'."""
+def parse_speaker(header_line, filepath=""):
+    """Extract speaker from '... | Speaker Name'. Falls back to filename with WARNING."""
     if '|' in header_line:
         return header_line.split('|', 1)[1].strip()
-    return header_line.strip()
+    fname = Path(filepath).name if filepath else "unknown"
+    stem = Path(filepath).stem.replace('_', ' ').title() if filepath else "Unknown"
+    print(f"WARNING: no '|' speaker delimiter in header of '{fname}' — using filename: '{stem}'",
+          flush=True)
+    return stem
+
+
+def is_heading(line):
+    """Return True if line looks like an ALL-CAPS section heading."""
+    stripped = line.strip()
+    if not stripped:
+        return True
+    letters = [c for c in stripped if c.isalpha()]
+    return len(letters) > 2 and all(c.isupper() for c in letters)
 
 
 def detect_embedded_quote(text):
-    """
-    Find the first quoted phrase inside text (3+ chars).
-    Used for note_with_quote classification when text does NOT start with a quote.
-    """
+    """Find the first quoted phrase inside text (3+ chars)."""
     m = re.search(r'["“]([^"”]{3,})["”]', text)
     return m.group(1) if m else None
 
@@ -57,20 +72,22 @@ def extract_from_file(filepath):
     text = Path(filepath).read_text(encoding='utf-8')
     lines = text.splitlines()
 
-    # Speaker from first non-empty line (file header)
+    # Speaker from first non-empty line
     speaker = ""
-    for line in lines:
+    speaker_lineno = 0
+    for lineno, line in enumerate(lines, 1):
         if line.strip():
-            speaker = parse_speaker(line.strip())
+            speaker = parse_speaker(line.strip(), filepath)
+            speaker_lineno = lineno
             break
 
-    # Collect all bullet lines
+    # Collect '- ' bullet lines
     raw_items = []
     for lineno, line in enumerate(lines, 1):
         stripped = line.strip()
         if not stripped.startswith('- '):
-            continue  # skip header, section headings, blank lines
-        bullet_text = stripped[2:]  # remove '- '
+            continue
+        bullet_text = stripped[2:]
         item_type, embedded_quote = classify_type(bullet_text)
         raw_items.append({
             "idx": len(raw_items),
@@ -80,7 +97,30 @@ def extract_from_file(filepath):
             "line": lineno,
         })
 
-    # Skip 1-2 word labels; keep everything else
+    # Fallback: if no '- ' bullets, use every non-empty non-heading line
+    if not raw_items:
+        print(f"WARNING: no '- ' bullets found in '{Path(filepath).name}' "
+              f"— falling back to all non-heading lines", flush=True)
+        for lineno, line in enumerate(lines, 1):
+            if lineno == speaker_lineno:
+                continue  # skip the header line itself
+            stripped = line.strip()
+            if not stripped or is_heading(stripped):
+                continue
+            # Strip leading bullet characters (•, ·, ▪, ▸, *)
+            text_clean = re.sub(r'^[•·▪▸*]\s*', '', stripped).strip()
+            if not text_clean:
+                continue
+            item_type, embedded_quote = classify_type(text_clean)
+            raw_items.append({
+                "idx": len(raw_items),
+                "text": text_clean,
+                "type": item_type,
+                "embedded_quote": embedded_quote or "",
+                "line": lineno,
+            })
+
+    # Skip single-word labels; keep everything else
     skipped_items = [
         {"text": item["text"], "line": item["line"]}
         for item in raw_items
@@ -110,7 +150,6 @@ def extract_from_file(filepath):
         messages=[{"role": "user", "content": prompt}],
     )
 
-    # content[0] may be a ThinkingBlock (adaptive thinking); find the TextBlock
     raw = next(block.text for block in response.content if block.type == "text").strip()
     raw = re.sub(r'^```(?:json)?\s*\n?', '', raw)
     raw = re.sub(r'\n?```\s*$', '', raw)
@@ -118,7 +157,6 @@ def extract_from_file(filepath):
     assignments = json.loads(raw)
     theme_map = {a["idx"]: a["theme"] for a in assignments}
 
-    # Build result — text from candidates (original source), NOT from the model
     result = []
     for c in candidates:
         result.append({

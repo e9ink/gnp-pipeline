@@ -19,8 +19,8 @@ if not API_KEY:
 INTERVIEWS_DIR = Path("interviews")
 OUTPUT_DIR = Path("output")
 
-# Skip bullets with 1-2 words only (labels/tags). Everything else is extracted.
-MIN_WORDS = 3
+# Skip single-word labels only. Everything else is extracted.
+MIN_WORDS = 2
 
 THEMES = [
     "Slow, top-heavy decision-making and approvals",
